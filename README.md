@@ -12,7 +12,30 @@ Cuts a long talking video into short captioned clips on your own machine. It tra
 
 A long video goes in; short captioned clips and a manifest come out, all on your machine.
 
-![Architecture](docs/architecture.svg)
+```mermaid
+flowchart LR
+  subgraph b0["Your machine"]
+    editor["Web editor<br/>127.0.0.1:8871, plain JS, no CDN"]
+    pipeline["Pipeline<br/>analyze, then export"]
+    asr["Transcribe<br/>local speech service, else faster-whisper"]
+    pick["Pick moments<br/>score 20 to 60 s windows, top 12 to the model"]
+    crop["Smart crop<br/>OpenCV face track, smoothed keyframes"]
+    render["Render<br/>ffmpeg: captions, loudnorm, NVENC or x264"]
+    gpu["GPU guard<br/>stays off the GPU while listed apps run"]
+    out[("Clips and manifest<br/>clipNN.mp4 plus manifest.json")]
+  end
+  video["Long talking video<br/>file on disk or browser upload"]
+  llm["Your model server<br/>OpenAI-compatible, optional"]
+  video -->|"upload or path"| editor
+  editor ==>|"one job at a time"| pipeline
+  pipeline ==>|"audio"| asr
+  asr ==>|"words with times"| pick
+  pick -.->|"top 12 windows"| llm
+  pick ==>|"clip specs"| crop
+  crop ==>|"crop plan"| render
+  gpu -->|"allow NVENC or fall back"| render
+  render ==>|"write"| out
+```
 
 1. **Start a job.** The CLI or the web editor on `127.0.0.1:8871`. One job at a time.
 2. **Transcribe.** A local speech service if one answers, else `faster-whisper`. Every word gets a start and end time.
